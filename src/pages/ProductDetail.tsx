@@ -16,12 +16,13 @@ import { EmptyState, RatingStars, SectionHeader, formatINR } from '@/components/
 import { ProductCard, discountPercent } from '@/components/ProductCard';
 import { QuantityStepper } from '@/pages/Baskets';
 import { useCart, useWishlist } from '@/store/ShopContext';
-import { getProduct, getVendor, products } from '@/data/catalog';
+import { useCatalog } from '@/store/CatalogContext';
 
 export function ProductDetailPage() {
   const { productId } = useParams();
   const navigate = useNavigate();
-  const product = getProduct(productId ?? '');
+  const { products, productsById, categoriesById, vendorsById } = useCatalog();
+  const product = productId ? productsById.get(productId) : undefined;
   const { addToCart } = useCart();
   const { toggle, isWishlisted } = useWishlist();
   const [quantity, setQuantity] = useState(1);
@@ -44,11 +45,17 @@ export function ProductDetailPage() {
     );
   }
 
-  const vendor = getVendor(product.vendorId);
+  const vendor = vendorsById.get(product.vendorId);
+  const category = categoriesById.get(product.categoryId);
   const discount = discountPercent(product);
   const wishlisted = isWishlisted(product.id);
   const related = products
-    .filter((p) => p.id !== product.id && (p.categoryId === product.categoryId || p.purposeId === product.purposeId))
+    .filter((candidate) => {
+      if (candidate.id === product.id) return false;
+      const sharesCategory = product.categoryIds?.some((id) => candidate.categoryIds?.includes(id)) ?? false;
+      const sharesPurpose = product.purposeIds?.some((id) => candidate.purposeIds?.includes(id)) ?? false;
+      return sharesCategory || sharesPurpose;
+    })
     .slice(0, 5);
 
   const handleAdd = () => {
@@ -93,12 +100,14 @@ export function ProductDetailPage() {
 
         {/* Info */}
         <div className="animate-fade-up [animation-delay:100ms]">
-          <Link
-            to={`/category/${product.categoryId}`}
-            className="text-xs font-bold uppercase tracking-[0.2em] text-brand-600 hover:text-brand-800"
-          >
-            {product.categoryId.replace(/-/g, ' ')}
-          </Link>
+          {category && (
+            <Link
+              to={`/category/${category.id}`}
+              className="text-xs font-bold uppercase tracking-[0.2em] text-brand-600 hover:text-brand-800"
+            >
+              {category.name}
+            </Link>
+          )}
           <h1 className="mt-2 font-display text-2xl font-bold tracking-tight text-ink-900 sm:text-3xl">
             {product.name}
           </h1>
@@ -124,7 +133,7 @@ export function ProductDetailPage() {
 
           {vendor && (
             <Link
-              to={`/category/${product.categoryId}`}
+              to={category ? `/category/${category.id}` : '/shop'}
               className="mt-5 flex items-center gap-3 rounded-2xl border border-ink-100 bg-ink-50/60 p-4 transition-colors hover:border-brand-200"
             >
               <img src={vendor.image} alt={vendor.name} className="h-12 w-12 rounded-xl object-cover" />
@@ -191,14 +200,20 @@ export function ProductDetailPage() {
         <SectionHeader
           title="Related products"
           subtitle="More picks from this category and purpose."
-          linkTo={`/category/${product.categoryId}`}
+          linkTo={category ? `/category/${category.id}` : '/shop'}
           linkLabel="See category"
         />
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-          {related.map((p) => (
-            <ProductCard key={p.id} product={p} />
-          ))}
-        </div>
+        {related.length > 0 ? (
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+            {related.map((p) => (
+              <ProductCard key={p.id} product={p} />
+            ))}
+          </div>
+        ) : (
+          <p className="rounded-2xl border border-dashed border-ink-200 bg-ink-50/50 px-6 py-10 text-center text-sm text-ink-500">
+            No related products are available yet.
+          </p>
+        )}
       </div>
     </div>
   );

@@ -3,7 +3,8 @@ import { ArrowRight, Star } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Product, SmartBasket } from '@/types';
 import { ProductCard, formatINR } from '@/components/ProductCard';
-import { basketOriginalPrice, basketPrice, getProduct, products } from '@/data/catalog';
+import { useCatalog } from '@/store/CatalogContext';
+import { getSmartBasketTotals } from '@/services/catalogService';
 
 export { ProductCard, formatINR };
 
@@ -50,16 +51,21 @@ interface ProductRowProps {
 }
 
 export function ProductRow({ id, eyebrow, title, subtitle, linkTo, linkLabel, items, background }: ProductRowProps) {
-  if (items.length === 0) return null;
   return (
     <section id={id} className={background ? background : ''}>
       <div className="mx-auto max-w-7xl px-4 py-12 sm:py-16">
         <SectionHeader eyebrow={eyebrow} title={title} subtitle={subtitle} linkTo={linkTo} linkLabel={linkLabel} />
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-          {items.slice(0, 10).map((p) => (
-            <ProductCard key={p.id} product={p} />
-          ))}
-        </div>
+        {items.length > 0 ? (
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+            {items.slice(0, 10).map((p) => (
+              <ProductCard key={p.id} product={p} />
+            ))}
+          </div>
+        ) : (
+          <p className="rounded-2xl border border-dashed border-ink-200 bg-ink-50/50 px-6 py-10 text-center text-sm text-ink-500">
+            No products are available in this collection yet.
+          </p>
+        )}
       </div>
     </section>
   );
@@ -70,13 +76,13 @@ interface BasketCardProps {
 }
 
 export function BasketCard({ basket }: BasketCardProps) {
+  const { productsById } = useCatalog();
   const preview = basket.items
-    .map((i) => getProduct(i.productId))
+    .map((item) => productsById.get(item.productId))
     .filter((p): p is Product => Boolean(p))
     .slice(0, 4);
-  const price = basketPrice(basket);
-  const original = basketOriginalPrice(basket);
-  const discount = Math.round(((original - price) / original) * 100);
+  const { price, originalPrice: original } = getSmartBasketTotals(basket, productsById);
+  const discount = original > 0 ? Math.round(((original - price) / original) * 100) : 0;
 
   return (
     <Link
@@ -166,5 +172,3 @@ export function SkeletonGrid({ count = 10 }: { count?: number }) {
     </div>
   );
 }
-
-export const trendingProducts = products.filter((p) => p.trending);

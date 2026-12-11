@@ -1,9 +1,11 @@
 import { Link } from 'react-router-dom';
 import { Facebook, Instagram, Mail, MapPin, Phone, ShieldCheck, Truck, Twitter, Undo2 } from 'lucide-react';
 import { Logo } from '@/components/Logo';
-import { categories } from '@/data/catalog';
+import { useCatalog } from '@/store/CatalogContext';
 
 export function Footer() {
+  const { categories } = useCatalog();
+
   return (
     <footer className="mt-20 border-t border-ink-100 bg-ink-50">
       {/* Trust bar */}

@@ -19,6 +19,8 @@ export interface Product {
   image: string;
   categoryId: string;
   purposeId: string;
+  categoryIds?: string[];
+  purposeIds?: string[];
   vendorId: string;
   tags: string[];
   trending?: boolean;
@@ -26,6 +28,7 @@ export interface Product {
   weeklyEssential?: boolean;
   festival?: boolean;
   inStock: boolean;
+  stockQuantity?: number | null;
 }
 
 export interface BasketItem {

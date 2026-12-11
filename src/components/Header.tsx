@@ -14,7 +14,8 @@ import {
 } from 'lucide-react';
 import { Logo } from '@/components/Logo';
 import { useCart, useWishlist } from '@/store/ShopContext';
-import { categories, purposes, products } from '@/data/catalog';
+import { useCatalog } from '@/store/CatalogContext';
+import type { Product } from '@/types';
 
 interface HeaderProps {
   searchQuery: string;
@@ -33,9 +34,10 @@ export function Header({ searchQuery, onSearchChange }: HeaderProps) {
   const navigate = useNavigate();
   const { count } = useCart();
   const { count: wishCount } = useWishlist();
+  const { categories, purposes, products } = useCatalog();
   const [menuOpen, setMenuOpen] = useState(false);
   const [browseOpen, setBrowseOpen] = useState(false);
-  const [suggestions, setSuggestions] = useState<typeof products>([]);
+  const [suggestions, setSuggestions] = useState<Product[]>([]);
   const browseRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLDivElement>(null);
 

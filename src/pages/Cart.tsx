@@ -3,11 +3,12 @@ import { ArrowRight, BadgePercent, Lock, ShoppingBag, ShoppingBasket, ShoppingCa
 import { EmptyState, formatINR } from '@/components/shared';
 import { QuantityStepper } from '@/pages/Baskets';
 import { useCart } from '@/store/ShopContext';
-import { getVendorName } from '@/data/catalog';
+import { useCatalog } from '@/store/CatalogContext';
 
 export function CartPage() {
   const { lines, count, subtotal, savings, total, setQuantity, removeLine } = useCart();
-  const vendorLabelFor = (id: string) => getVendorName(id);
+  const { vendorsById } = useCatalog();
+  const vendorLabelFor = (id: string) => vendorsById.get(id)?.name ?? 'Marketplace';
 
   if (lines.length === 0) {
     return (

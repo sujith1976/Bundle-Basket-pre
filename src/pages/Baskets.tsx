@@ -1,18 +1,16 @@
+import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Check, Minus, Plus, Search, ShoppingBasket, ShoppingCart } from 'lucide-react';import type { Product } from '@/types';
+import { ArrowLeft, Check, Minus, Plus, Search, ShoppingBasket, ShoppingCart } from 'lucide-react';
+import type { Product } from '@/types';
 import { BasketCard, EmptyState, SectionHeader, formatINR } from '@/components/shared';
 import { ProductCard } from '@/components/ProductCard';
 import { useCart } from '@/store/ShopContext';
-import {
-  basketOriginalPrice,
-  basketPrice,
-  getProduct,
-  getPurpose,
-  getVendorName,
-  smartBaskets,
-} from '@/data/catalog';
+import { useCatalog } from '@/store/CatalogContext';
+import { getSmartBasketTotals } from '@/services/catalogService';
 
 export function SmartBasketsPage() {
+  const { smartBaskets } = useCatalog();
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-10">
       <SectionHeader
@@ -20,11 +18,19 @@ export function SmartBasketsPage() {
         title="Baskets built for every moment"
         subtitle="Each basket bundles the essentials for a real-life purpose. Open one to review every item, adjust quantities, and add the whole bundle to your cart in a single tap."
       />
-      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        {smartBaskets.map((b) => (
-          <BasketCard key={b.id} basket={b} />
-        ))}
-      </div>
+      {smartBaskets.length > 0 ? (
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {smartBaskets.map((b) => (
+            <BasketCard key={b.id} basket={b} />
+          ))}
+        </div>
+      ) : (
+        <EmptyState
+          icon={ShoppingBasket}
+          title="No Smart Baskets available"
+          text="Published baskets will appear here when their products are available."
+        />
+      )}
     </div>
   );
 }
@@ -33,7 +39,15 @@ export function BasketDetailPage() {
   const { basketId } = useParams();
   const navigate = useNavigate();
   const { addBasketToCart } = useCart();
-  const basket = smartBaskets.find((b) => b.id === basketId);
+  const { smartBaskets, smartBasketsById, productsById, purposesById, vendorsById } = useCatalog();
+  const [basketAddFeedback, setBasketAddFeedback] = useState<{
+    basketId: string;
+    addedQuantity: number;
+    unavailableItemNames: string[];
+  } | null>(null);
+  const currentBasketAddFeedback =
+    basketAddFeedback?.basketId === basketId ? basketAddFeedback : null;
+  const basket = basketId ? smartBasketsById.get(basketId) : undefined;
 
   if (!basket) {
     return (
@@ -52,18 +66,23 @@ export function BasketDetailPage() {
     );
   }
 
-  const price = basketPrice(basket);
-  const original = basketOriginalPrice(basket);
-  const purpose = getPurpose(basket.purposeId);
+  const { price, originalPrice: original } = getSmartBasketTotals(basket, productsById);
+  const purpose = purposesById.get(basket.purposeId);
   const lines = basket.items
-    .map((i) => ({ item: i, product: getProduct(i.productId) }))
-    .filter((x): x is { item: { productId: string; quantity: number }; product: Product } => Boolean(x.product));
+    .map((item) => ({ item, product: productsById.get(item.productId) }))
+    .filter((line): line is { item: { productId: string; quantity: number }; product: Product } =>
+      Boolean(line.product),
+    );
   const related = smartBaskets.filter((b) => b.id !== basket.id && b.purposeId === basket.purposeId);
   const fallback = smartBaskets.filter((b) => b.id !== basket.id).slice(0, 3);
   const alsoRelated = related.length > 0 ? related : fallback;
 
   const handleAddAll = () => {
-    addBasketToCart(basket);
+    const result = addBasketToCart(basket);
+    if (result.unavailableItemNames.length > 0) {
+      setBasketAddFeedback({ basketId: basket.id, ...result });
+      return;
+    }
     navigate('/cart');
   };
 
@@ -112,11 +131,36 @@ export function BasketDetailPage() {
             </div>
             <button
               onClick={handleAddAll}
-              className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 py-3.5 text-sm font-bold text-white shadow-sm transition-all hover:bg-brand-700 active:scale-[0.98]"
+              disabled={currentBasketAddFeedback !== null}
+              className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 py-3.5 text-sm font-bold text-white shadow-sm transition-all hover:bg-brand-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70"
             >
               <ShoppingCart className="h-4.5 w-4.5" />
-              Add all {basket.items.length} items to cart
+              {currentBasketAddFeedback
+                ? currentBasketAddFeedback.addedQuantity > 0
+                  ? 'Available items added'
+                  : 'No available items to add'
+                : `Add all ${basket.items.length} items to cart`}
             </button>
+            {currentBasketAddFeedback && (
+              <div role="status" aria-live="polite" className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                <p className="font-semibold">
+                  {currentBasketAddFeedback.addedQuantity > 0
+                    ? `Added ${currentBasketAddFeedback.addedQuantity} available item${currentBasketAddFeedback.addedQuantity === 1 ? '' : 's'} to your cart.`
+                    : 'No items were added to your cart.'}
+                </p>
+                <p className="mt-1">These out-of-stock items were not added:</p>
+                <ul className="mt-1 list-inside list-disc">
+                  {currentBasketAddFeedback.unavailableItemNames.map((name, index) => (
+                    <li key={`${name}-${index}`}>{name}</li>
+                  ))}
+                </ul>
+                {currentBasketAddFeedback.addedQuantity > 0 && (
+                  <Link to="/cart" className="mt-2 inline-block font-semibold underline">
+                    View cart
+                  </Link>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="mt-6">
@@ -132,7 +176,7 @@ export function BasketDetailPage() {
                       {product.name}
                     </Link>
                     <p className="text-xs text-ink-400">
-                      {item.quantity} × {formatINR(product.price)} · {getVendorName(product.vendorId)}
+                      {item.quantity} × {formatINR(product.price)} · {vendorsById.get(product.vendorId)?.name ?? 'Marketplace'}
                     </p>
                   </div>
                   <Check className="h-4 w-4 shrink-0 text-brand-600" />
@@ -154,11 +198,17 @@ export function BasketDetailPage() {
 
       <div className="mt-16">
         <SectionHeader title="You may also like" subtitle="More baskets for similar moments." linkTo="/baskets" linkLabel="All baskets" />
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {alsoRelated.slice(0, 3).map((b) => (
-            <BasketCard key={b.id} basket={b} />
-          ))}
-        </div>
+        {alsoRelated.length > 0 ? (
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {alsoRelated.slice(0, 3).map((b) => (
+              <BasketCard key={b.id} basket={b} />
+            ))}
+          </div>
+        ) : (
+          <p className="rounded-2xl border border-dashed border-ink-200 bg-ink-50/50 px-6 py-10 text-center text-sm text-ink-500">
+            No related baskets are available yet.
+          </p>
+        )}
       </div>
     </div>
   );

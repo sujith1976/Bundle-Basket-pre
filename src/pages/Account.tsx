@@ -5,7 +5,7 @@ import { Logo } from '@/components/Logo';
 import { EmptyState } from '@/components/shared';
 import { useWishlist } from '@/store/ShopContext';
 import { ProductCard } from '@/components/ProductCard';
-import { products } from '@/data/catalog';
+import { useCatalog } from '@/store/CatalogContext';
 
 interface AuthFormProps {
   mode: 'login' | 'signup';
@@ -228,6 +228,7 @@ function Field({ label, type = 'text', placeholder, required }: { label: string;
 
 export function WishlistPage() {
   const { ids } = useWishlist();
+  const { products } = useCatalog();
   const items = products.filter((p) => ids.includes(p.id));
 
   return (

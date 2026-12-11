@@ -9,9 +9,9 @@ import {
   Store,
   Truck,
 } from 'lucide-react';
-import type { Purpose, SmartBasket } from '@/types';
+import type { Category, Purpose, SmartBasket, Vendor } from '@/types';
 import { ProductRow, BasketCard, SectionHeader } from '@/components/shared';
-import { categories, purposes, products, smartBaskets, vendors } from '@/data/catalog';
+import { useCatalog } from '@/store/CatalogContext';
 
 interface OutletCtx {
   searchQuery: string;
@@ -23,10 +23,12 @@ const heroImg =
 
 export function Homepage() {
   const { setSearchQuery } = useOutletContext<OutletCtx>();
+  const { categories, purposes, products, smartBaskets, vendors } = useCatalog();
+  const featuredBasket = smartBaskets.find((basket) => basket.name === 'Weekly Home Basket');
 
   return (
     <div>
-      <Hero />
+      <Hero featuredBasket={featuredBasket} />
       <PurposeStrip purposes={purposes.slice(0, 10)} />
       <ProductRow
         id="trending"
@@ -49,7 +51,7 @@ export function Homepage() {
         items={products.filter((p) => p.weeklyEssential)}
         background="bg-ink-50/60"
       />
-      <CategoryGrid />
+      <CategoryGrid categories={categories} />
       <ProductRow
         id="bestsellers"
         eyebrow="Community favourites"
@@ -70,13 +72,13 @@ export function Homepage() {
         items={products.filter((p) => p.festival)}
         background="bg-gradient-to-b from-amber-50/70 to-white"
       />
-      <VendorStrip />
+      <VendorStrip vendors={vendors} />
       <PromoBand />
     </div>
   );
 }
 
-function Hero() {
+function Hero({ featuredBasket }: { featuredBasket?: SmartBasket }) {
   return (
     <section className="relative overflow-hidden bg-gradient-to-br from-brand-50 via-white to-emerald-50">
       <div className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-brand-200/40 blur-3xl" />
@@ -132,15 +134,19 @@ function Hero() {
           <div className="overflow-hidden rounded-[2rem] shadow-hero">
             <img src={heroImg} alt="A basket filled with fresh groceries" className="aspect-[4/3] w-full object-cover" />
           </div>
-          <div className="absolute -bottom-5 -left-2 flex items-center gap-3 rounded-2xl bg-white/95 px-4 py-3 shadow-card backdrop-blur sm:left-6">
-            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-100 text-brand-700">
-              <ShoppingBasket className="h-5.5 w-5.5" />
-            </span>
-            <span>
-              <span className="block text-sm font-bold text-ink-900">Weekly Home Basket</span>
-              <span className="block text-xs text-ink-500">15 items · delivered fresh</span>
-            </span>
-          </div>
+          {featuredBasket && (
+            <div className="absolute -bottom-5 -left-2 flex items-center gap-3 rounded-2xl bg-white/95 px-4 py-3 shadow-card backdrop-blur sm:left-6">
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-100 text-brand-700">
+                <ShoppingBasket className="h-5.5 w-5.5" />
+              </span>
+              <span>
+                <span className="block text-sm font-bold text-ink-900">{featuredBasket.name}</span>
+                <span className="block text-xs text-ink-500">
+                  {featuredBasket.items.length} items · curated for you
+                </span>
+              </span>
+            </div>
+          )}
         </div>
       </div>
     </section>
@@ -157,22 +163,28 @@ function PurposeStrip({ purposes: items }: { purposes: Purpose[] }) {
         linkTo="/purposes"
         linkLabel="All purposes"
       />
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-        {items.map((p) => (
-          <Link
-            key={p.id}
-            to={`/purpose/${p.id}`}
-            className="group relative overflow-hidden rounded-2xl shadow-card transition-all duration-300 hover:-translate-y-1 hover:shadow-card-hover"
-          >
-            <img src={p.image} alt={p.name} loading="lazy" className="aspect-[4/5] w-full object-cover transition-transform duration-500 group-hover:scale-105" />
-            <div className={`absolute inset-0 bg-gradient-to-t ${p.accent} opacity-60 mix-blend-multiply transition-opacity group-hover:opacity-45`} />
-            <div className="absolute inset-x-0 bottom-0 p-4">
-              <h3 className="text-sm font-bold leading-snug text-white drop-shadow">{p.name}</h3>
-              <p className="mt-0.5 line-clamp-1 text-[11px] text-white/80">{p.description}</p>
-            </div>
-          </Link>
-        ))}
-      </div>
+      {items.length > 0 ? (
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+          {items.map((p) => (
+            <Link
+              key={p.id}
+              to={`/purpose/${p.id}`}
+              className="group relative overflow-hidden rounded-2xl shadow-card transition-all duration-300 hover:-translate-y-1 hover:shadow-card-hover"
+            >
+              <img src={p.image} alt={p.name} loading="lazy" className="aspect-[4/5] w-full object-cover transition-transform duration-500 group-hover:scale-105" />
+              <div className={`absolute inset-0 bg-gradient-to-t ${p.accent} opacity-60 mix-blend-multiply transition-opacity group-hover:opacity-45`} />
+              <div className="absolute inset-x-0 bottom-0 p-4">
+                <h3 className="text-sm font-bold leading-snug text-white drop-shadow">{p.name}</h3>
+                <p className="mt-0.5 line-clamp-1 text-[11px] text-white/80">{p.description}</p>
+              </div>
+            </Link>
+          ))}
+        </div>
+      ) : (
+        <p className="rounded-2xl border border-dashed border-ink-200 bg-ink-50/50 px-6 py-10 text-center text-sm text-ink-500">
+          No active shopping purposes are available yet.
+        </p>
+      )}
     </section>
   );
 }
@@ -188,17 +200,23 @@ function SmartBasketsSection({ baskets }: { baskets: SmartBasket[] }) {
           linkTo="/baskets"
           linkLabel="All baskets"
         />
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {baskets.map((b) => (
-            <BasketCard key={b.id} basket={b} />
-          ))}
-        </div>
+        {baskets.length > 0 ? (
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {baskets.map((b) => (
+              <BasketCard key={b.id} basket={b} />
+            ))}
+          </div>
+        ) : (
+          <p className="rounded-2xl border border-dashed border-ink-200 bg-white/70 px-6 py-10 text-center text-sm text-ink-500">
+            No published Smart Baskets are available yet.
+          </p>
+        )}
       </div>
     </section>
   );
 }
 
-function CategoryGrid() {
+function CategoryGrid({ categories: items }: { categories: Category[] }) {
   return (
     <section className="mx-auto max-w-7xl px-4 py-12 sm:py-16">
       <SectionHeader
@@ -208,27 +226,33 @@ function CategoryGrid() {
         linkTo="/categories"
         linkLabel="All categories"
       />
-      <div className="grid grid-cols-3 gap-4 sm:grid-cols-4 lg:grid-cols-5">
-        {categories.map((c) => (
-          <Link
-            key={c.id}
-            to={`/category/${c.id}`}
-            className="group flex flex-col items-center overflow-hidden rounded-2xl border border-ink-100 bg-white p-4 text-center shadow-card transition-all duration-300 hover:-translate-y-1 hover:border-brand-200 hover:shadow-card-hover"
-          >
-            <span className="block h-16 w-16 overflow-hidden rounded-full border-2 border-brand-100 shadow-inner sm:h-20 sm:w-20">
-              <img src={c.image} alt={c.name} loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110" />
-            </span>
-            <span className="mt-3 text-xs font-semibold leading-snug text-ink-800 transition-colors group-hover:text-brand-700 sm:text-sm">
-              {c.name}
-            </span>
-          </Link>
-        ))}
-      </div>
+      {items.length > 0 ? (
+        <div className="grid grid-cols-3 gap-4 sm:grid-cols-4 lg:grid-cols-5">
+          {items.map((c) => (
+            <Link
+              key={c.id}
+              to={`/category/${c.id}`}
+              className="group flex flex-col items-center overflow-hidden rounded-2xl border border-ink-100 bg-white p-4 text-center shadow-card transition-all duration-300 hover:-translate-y-1 hover:border-brand-200 hover:shadow-card-hover"
+            >
+              <span className="block h-16 w-16 overflow-hidden rounded-full border-2 border-brand-100 shadow-inner sm:h-20 sm:w-20">
+                <img src={c.image} alt={c.name} loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110" />
+              </span>
+              <span className="mt-3 text-xs font-semibold leading-snug text-ink-800 transition-colors group-hover:text-brand-700 sm:text-sm">
+                {c.name}
+              </span>
+            </Link>
+          ))}
+        </div>
+      ) : (
+        <p className="rounded-2xl border border-dashed border-ink-200 bg-ink-50/50 px-6 py-10 text-center text-sm text-ink-500">
+          No active categories are available yet.
+        </p>
+      )}
     </section>
   );
 }
 
-function VendorStrip() {
+function VendorStrip({ vendors }: { vendors: Vendor[] }) {
   return (
     <section className="bg-ink-50/60">
       <div className="mx-auto max-w-7xl px-4 py-12 sm:py-16">
@@ -239,28 +263,34 @@ function VendorStrip() {
           linkTo="/vendor"
           linkLabel="Become a vendor"
         />
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {vendors.slice(0, 6).map((v) => (
-            <div
-              key={v.id}
-              className="group flex items-center gap-4 rounded-2xl border border-ink-100 bg-white p-4 shadow-card transition-all duration-300 hover:-translate-y-0.5 hover:shadow-card-hover"
-            >
-              <img src={v.image} alt={v.name} loading="lazy" className="h-16 w-16 rounded-xl object-cover" />
-              <div className="min-w-0 flex-1">
-                <p className="flex items-center gap-1 text-sm font-bold text-ink-900">
-                  {v.name}
-                  <BadgeCheck className="h-4 w-4 shrink-0 text-brand-600" />
-                </p>
-                <p className="truncate text-xs text-ink-500">{v.tagline}</p>
-                <p className="mt-1 flex items-center gap-1 text-xs font-semibold text-ink-700">
-                  <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
-                  {v.rating.toFixed(1)}
-                  <span className="font-normal text-ink-400">· {v.productCount} products · {v.location}</span>
-                </p>
+        {vendors.length > 0 ? (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {vendors.slice(0, 6).map((v) => (
+              <div
+                key={v.id}
+                className="group flex items-center gap-4 rounded-2xl border border-ink-100 bg-white p-4 shadow-card transition-all duration-300 hover:-translate-y-0.5 hover:shadow-card-hover"
+              >
+                <img src={v.image} alt={v.name} loading="lazy" className="h-16 w-16 rounded-xl object-cover" />
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-center gap-1 text-sm font-bold text-ink-900">
+                    {v.name}
+                    <BadgeCheck className="h-4 w-4 shrink-0 text-brand-600" />
+                  </p>
+                  <p className="truncate text-xs text-ink-500">{v.tagline}</p>
+                  <p className="mt-1 flex items-center gap-1 text-xs font-semibold text-ink-700">
+                    <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+                    {v.rating.toFixed(1)}
+                    <span className="font-normal text-ink-400">· {v.productCount} products · {v.location}</span>
+                  </p>
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        ) : (
+          <p className="rounded-2xl border border-dashed border-ink-200 bg-white px-6 py-10 text-center text-sm text-ink-500">
+            No approved vendors are available yet.
+          </p>
+        )}
       </div>
     </section>
   );

@@ -3,7 +3,7 @@ import { Link, useOutletContext, useParams } from 'react-router-dom';
 import { ChevronDown, SlidersHorizontal, X, Search } from 'lucide-react';
 import type { Product } from '@/types';
 import { ProductCard, SkeletonGrid, EmptyState, SectionHeader } from '@/components/shared';
-import { categories, getCategory, getPurpose, purposes, products as allProducts } from '@/data/catalog';
+import { useCatalog } from '@/store/CatalogContext';
 
 interface OutletCtx {
   searchQuery: string;
@@ -30,10 +30,11 @@ interface ProductBrowserProps {
 
 export function ProductBrowser({ heading, subtitle, source, lockedCategoryId, lockedPurposeId }: ProductBrowserProps) {
   const { searchQuery, setSearchQuery } = useOutletContext<OutletCtx>();
+  const { categories, purposes } = useCatalog();
   const [sort, setSort] = useState<SortKey>('popular');
   const [maxPrice, setMaxPrice] = useState<number>(0);
-  const [selectedCategories, setSelectedCategories] = useState<string[]>(lockedCategoryId ? [lockedCategoryId] : []);
-  const [selectedPurposes, setSelectedPurposes] = useState<string[]>(lockedPurposeId ? [lockedPurposeId] : []);
+  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+  const [selectedPurposes, setSelectedPurposes] = useState<string[]>([]);
   const [minRating, setMinRating] = useState(0);
   const [filtersOpen, setFiltersOpen] = useState(false);
 
@@ -48,8 +49,10 @@ export function ProductBrowser({ heading, subtitle, source, lockedCategoryId, lo
     let list = source.filter((p) => {
       if (q && !p.name.toLowerCase().includes(q) && !p.tags.some((t) => t.includes(q))) return false;
       if (p.price > effectiveMax) return false;
-      if (selectedCategories.length && !selectedCategories.includes(p.categoryId)) return false;
-      if (selectedPurposes.length && !selectedPurposes.includes(p.purposeId)) return false;
+      if (lockedCategoryId && !productHasCategory(p, lockedCategoryId)) return false;
+      if (!lockedCategoryId && selectedCategories.length && !selectedCategories.some((id) => productHasCategory(p, id))) return false;
+      if (lockedPurposeId && !productHasPurpose(p, lockedPurposeId)) return false;
+      if (!lockedPurposeId && selectedPurposes.length && !selectedPurposes.some((id) => productHasPurpose(p, id))) return false;
       if (minRating && p.rating < minRating) return false;
       return true;
     });
@@ -65,7 +68,7 @@ export function ProductBrowser({ heading, subtitle, source, lockedCategoryId, lo
       default: list = [...list].sort((a, b) => b.reviewCount - a.reviewCount);
     }
     return list;
-  }, [source, searchQuery, effectiveMax, selectedCategories, selectedPurposes, minRating, sort]);
+  }, [source, searchQuery, effectiveMax, selectedCategories, selectedPurposes, lockedCategoryId, lockedPurposeId, minRating, sort]);
 
   const toggleCat = (id: string) => {
     if (lockedCategoryId) return;
@@ -77,7 +80,10 @@ export function ProductBrowser({ heading, subtitle, source, lockedCategoryId, lo
   };
 
   const activeFilters =
-    (maxPrice > 0 ? 1 : 0) + selectedCategories.length + selectedPurposes.length + (minRating ? 1 : 0);
+    (maxPrice > 0 ? 1 : 0) +
+    (lockedCategoryId ? 1 : selectedCategories.length) +
+    (lockedPurposeId ? 1 : selectedPurposes.length) +
+    (minRating ? 1 : 0);
 
   const filterPanel = (
     <div className="space-y-6">
@@ -150,8 +156,8 @@ export function ProductBrowser({ heading, subtitle, source, lockedCategoryId, lo
         <button
           onClick={() => {
             setMaxPrice(0);
-            setSelectedCategories(lockedCategoryId ? [lockedCategoryId] : []);
-            setSelectedPurposes(lockedPurposeId ? [lockedPurposeId] : []);
+            setSelectedCategories([]);
+            setSelectedPurposes([]);
             setMinRating(0);
           }}
           className="w-full rounded-xl border border-ink-200 py-2.5 text-sm font-semibold text-ink-600 transition-colors hover:border-rose-300 hover:text-rose-600"
@@ -211,15 +217,17 @@ export function ProductBrowser({ heading, subtitle, source, lockedCategoryId, lo
           {filtered.length === 0 ? (
             <EmptyState
               icon={Search}
-              title="No products found"
-              text="Try adjusting your search or clearing some filters to see more results."
+              title={source.length === 0 ? 'No products available yet' : 'No products found'}
+              text={source.length === 0
+                ? 'There are no published products in this collection right now.'
+                : 'Try adjusting your search or clearing some filters to see more results.'}
               action={
                 <button
                   onClick={() => {
                     setSearchQuery('');
                     setMaxPrice(0);
-                    setSelectedCategories(lockedCategoryId ? [lockedCategoryId] : []);
-                    setSelectedPurposes(lockedPurposeId ? [lockedPurposeId] : []);
+                    setSelectedCategories([]);
+                    setSelectedPurposes([]);
                     setMinRating(0);
                   }}
                   className="rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-brand-700"
@@ -264,18 +272,21 @@ export function ProductBrowser({ heading, subtitle, source, lockedCategoryId, lo
 }
 
 export function ShopAllPage() {
+  const { products } = useCatalog();
+
   return (
     <ProductBrowser
       heading="Shop All"
       subtitle="Every product from every verified vendor, in one scroll."
-      source={allProducts}
+      source={products}
     />
   );
 }
 
 export function CategoryPage() {
   const { categoryId } = useParams();
-  const category = getCategory(categoryId ?? '');
+  const { categoriesById, products } = useCatalog();
+  const category = categoryId ? categoriesById.get(categoryId) : undefined;
   if (!category) {
     return (
       <div className="mx-auto max-w-7xl px-4 py-16">
@@ -301,7 +312,7 @@ export function CategoryPage() {
       <ProductBrowser
         heading={`Browse ${category.name}`}
         subtitle={category.description}
-        source={allProducts.filter((p) => p.categoryId === category.id)}
+        source={products.filter((product) => productHasCategory(product, category.id))}
         lockedCategoryId={category.id}
       />
     </div>
@@ -310,7 +321,8 @@ export function CategoryPage() {
 
 export function PurposePage() {
   const { purposeId } = useParams();
-  const purpose = getPurpose(purposeId ?? '');
+  const { purposesById, products } = useCatalog();
+  const purpose = purposeId ? purposesById.get(purposeId) : undefined;
   if (!purpose) {
     return (
       <div className="mx-auto max-w-7xl px-4 py-16">
@@ -337,7 +349,7 @@ export function PurposePage() {
       <ProductBrowser
         heading={`Everything for: ${purpose.name}`}
         subtitle="Handpicked products that fit this moment perfectly."
-        source={allProducts.filter((p) => p.purposeId === purpose.id)}
+        source={products.filter((product) => productHasPurpose(product, purpose.id))}
         lockedPurposeId={purpose.id}
       />
     </div>
@@ -345,15 +357,17 @@ export function PurposePage() {
 }
 
 export function CategoriesPage() {
+  const { categories, products } = useCatalog();
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-10">
       <SectionHeader
         title="All Categories"
         subtitle="Fifteen aisles, thousands of moments covered. More coming as vendors join."
       />
-      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+      {categories.length > 0 ? <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {categories.map((c) => {
-          const count = allProducts.filter((p) => p.categoryId === c.id).length;
+          const count = products.filter((product) => productHasCategory(product, c.id)).length;
           return (
             <Link
               key={c.id}
@@ -369,19 +383,21 @@ export function CategoriesPage() {
             </Link>
           );
         })}
-      </div>
+      </div> : <EmptyState icon={Search} title="No active categories" text="Categories will appear here when they are available." />}
     </div>
   );
 }
 
 export function PurposesPage() {
+  const { purposes } = useCatalog();
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-10">
       <SectionHeader
         title="Shop by Purpose"
         subtitle="Whatever the moment, we've got a basket (and a checklist) for it."
       />
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+      {purposes.length > 0 ? <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
         {purposes.map((p) => (
           <Link
             key={p.id}
@@ -396,7 +412,15 @@ export function PurposesPage() {
             </div>
           </Link>
         ))}
-      </div>
+      </div> : <EmptyState icon={Search} title="No active purposes" text="Shopping purposes will appear here when they are available." />}
     </div>
   );
+}
+
+function productHasCategory(product: Product, categoryId: string): boolean {
+  return product.categoryIds?.includes(categoryId) ?? product.categoryId === categoryId;
+}
+
+function productHasPurpose(product: Product, purposeId: string): boolean {
+  return product.purposeIds?.includes(purposeId) ?? product.purposeId === purposeId;
 }

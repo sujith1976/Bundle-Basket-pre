@@ -2,7 +2,7 @@ import { Heart, ShoppingCart, Star } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { Product } from '@/types';
 import { useCart, useWishlist } from '@/store/ShopContext';
-import { getVendorName } from '@/data/catalog';
+import { useCatalog } from '@/store/CatalogContext';
 
 interface ProductCardProps {
   product: Product;
@@ -13,14 +13,17 @@ export function formatINR(value: number): string {
 }
 
 export function discountPercent(product: Product): number {
+  if (product.originalPrice <= 0) return 0;
   return Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100);
 }
 
 export function ProductCard({ product }: ProductCardProps) {
   const { addToCart } = useCart();
   const { toggle, isWishlisted } = useWishlist();
+  const { vendorsById } = useCatalog();
   const wishlisted = isWishlisted(product.id);
   const discount = discountPercent(product);
+  const vendorName = vendorsById.get(product.vendorId)?.name ?? 'Marketplace';
 
   return (
     <div className="group relative flex flex-col overflow-hidden rounded-2xl bg-white border border-ink-100 shadow-card transition-all duration-300 hover:shadow-card-hover hover:-translate-y-1">
@@ -57,7 +60,7 @@ export function ProductCard({ product }: ProductCardProps) {
 
       <div className="flex flex-1 flex-col gap-1.5 p-4">
         <p className="text-[11px] font-semibold uppercase tracking-wide text-brand-600">
-          {getVendorName(product.vendorId)}
+          {vendorName}
         </p>
         <Link to={`/product/${product.id}`} className="line-clamp-2 text-sm font-semibold leading-snug text-ink-900 hover:text-brand-700 transition-colors">
           {product.name}

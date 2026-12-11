@@ -1,7 +1,13 @@
 import { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { CartLine, SmartBasket } from '@/types';
-import { products as sampleProducts } from '@/data/catalog';
+import { useCatalog } from '@/store/CatalogContext';
+import { partitionSmartBasketItemsByAvailability } from '@/services/catalogService';
+
+interface BasketAddResult {
+  addedQuantity: number;
+  unavailableItemNames: string[];
+}
 
 interface CartContextValue {
   lines: CartLine[];
@@ -14,12 +20,13 @@ interface CartContextValue {
   setQuantity: (productId: string, quantity: number) => void;
   clearCart: () => void;
   isInCart: (productId: string) => boolean;
-  addBasketToCart: (basket: SmartBasket) => void;
+  addBasketToCart: (basket: SmartBasket) => BasketAddResult;
 }
 
 const CartContext = createContext<CartContextValue | null>(null);
 
 export function CartProvider({ children }: { children: ReactNode }) {
+  const { productsById } = useCatalog();
   const [items, setItems] = useState<{ productId: string; quantity: number }[]>([]);
 
   const addToCart = useCallback((productId: string, quantity = 1) => {
@@ -34,20 +41,32 @@ export function CartProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const addBasketToCart = useCallback((basket: SmartBasket) => {
-    setItems((prev) => {
-      const next = [...prev];
-      for (const item of basket.items) {
-        const idx = next.findIndex((i) => i.productId === item.productId);
-        if (idx >= 0) {
-          next[idx] = { ...next[idx], quantity: next[idx].quantity + item.quantity };
-        } else {
-          next.push({ ...item });
+  const addBasketToCart = useCallback((basket: SmartBasket): BasketAddResult => {
+    const { availableItems, unavailableItems } = partitionSmartBasketItemsByAvailability(
+      basket,
+      productsById,
+    );
+
+    if (availableItems.length > 0) {
+      setItems((prev) => {
+        const next = [...prev];
+        for (const item of availableItems) {
+          const idx = next.findIndex((i) => i.productId === item.productId);
+          if (idx >= 0) {
+            next[idx] = { ...next[idx], quantity: next[idx].quantity + item.quantity };
+          } else {
+            next.push({ ...item });
+          }
         }
-      }
-      return next;
-    });
-  }, []);
+        return next;
+      });
+    }
+
+    return {
+      addedQuantity: availableItems.reduce((sum, item) => sum + item.quantity, 0),
+      unavailableItemNames: unavailableItems.map((item) => item.name),
+    };
+  }, [productsById]);
 
   const removeLine = useCallback((productId: string) => {
     setItems((prev) => prev.filter((i) => i.productId !== productId));
@@ -69,8 +88,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     let original = 0;
     let count = 0;
     for (const item of items) {
-      // Catalog lookup is static sample data; skip unknown ids gracefully.
-      const product = sampleProducts.find((p) => p.id === item.productId);
+      const product = productsById.get(item.productId);
       if (!product) continue;
       lines.push({ productId: item.productId, quantity: item.quantity, product });
       subtotal += product.price * item.quantity;
@@ -78,7 +96,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       count += item.quantity;
     }
     return { lines, count, subtotal, savings: original - subtotal, total: subtotal };
-  }, [items]);
+  }, [items, productsById]);
 
   const isInCart = useCallback(
     (productId: string) => items.some((i) => i.productId === productId),
