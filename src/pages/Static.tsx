@@ -30,24 +30,24 @@ const content: Record<StaticPageProps['slug'], { title: string; intro: string; b
     intro: 'Answers to the questions we hear most often.',
     body: [
       { heading: 'How do Smart Baskets work?', text: 'Pick a basket for your purpose, open it to see every included item, adjust quantities, then add the whole bundle to your cart in one tap.' },
-      { heading: 'When will accounts launch?', text: 'Customer accounts are in development. Join the early-access list on the login or signup page and we\'ll email your invite.' },
+      { heading: 'How do customer accounts work?', text: 'Create an account or log in with your email and password. If email confirmation is enabled, confirm your address before signing in. Your cart and wishlist sync to your account when signed in, and you can update your display name from your account page.' },
       { heading: 'What about returns?', text: 'Every product carries a 7-day no-questions return window once orders go live. Baskets can be returned as a whole or by item.' },
     ],
   },
   privacy: {
     title: 'Privacy Policy',
-    intro: 'How we handle your data, in plain language.',
+    intro: 'How account information is handled, in plain language.',
     body: [
-      { heading: 'What we collect today', text: 'This is a frontend preview — no personal data is collected or stored yet. Your basket and wishlist live only in your browser session.' },
-      { heading: 'When accounts launch', text: 'We will collect only what\'s needed to run your account: contact details, order history and delivery addresses, stored securely.' },
-      { heading: 'Your choices', text: 'You will be able to export or delete your data at any time from account settings, and opt out of marketing emails with one click.' },
+      { heading: 'Authentication and account data', text: 'Email and password authentication is handled by Supabase Auth. Passwords are not stored in BundleBasket catalogue tables. Your optional display name is stored in your Supabase Auth account metadata.' },
+      { heading: 'Shopping data', text: 'Signed-in cart and wishlist items are saved to your account and protected so only you can access them. Guest shopping data remains in the current browser session. Orders and delivery addresses are not part of the current application.' },
+      { heading: 'Your choices', text: 'You can update your display name or log out from your account page. Account deletion and data export are not currently available in the storefront.' },
     ],
   },
   terms: {
     title: 'Terms of Service',
     intro: 'The ground rules for using BundleBasket.',
     body: [
-      { heading: 'Preview status', text: 'This site is a frontend preview. Product data is illustrative sample data, and no payments are processed.' },
+      { heading: 'Preview status', text: 'The storefront catalogue is loaded from Supabase. Checkout, order placement and payments are not currently available.' },
       { heading: 'Vendors', text: 'Vendor applications are reviewed before onboarding. Vendors agree to accurate listings, fair pricing and our quality standards.' },
       { heading: 'Fair use', text: 'Be kind to our support team and our vendors. We may suspend accounts that abuse the platform, listings or other shoppers.' },
     ],

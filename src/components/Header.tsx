@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Heart,
+  LogOut,
   MapPin,
   Menu,
   Package,
@@ -15,6 +16,7 @@ import {
 import { Logo } from '@/components/Logo';
 import { useCart, useWishlist } from '@/store/ShopContext';
 import { useCatalog } from '@/store/CatalogContext';
+import { getAuthErrorMessage, useAuth } from '@/store/AuthContext';
 import type { Product } from '@/types';
 
 interface HeaderProps {
@@ -35,11 +37,26 @@ export function Header({ searchQuery, onSearchChange }: HeaderProps) {
   const { count } = useCart();
   const { count: wishCount } = useWishlist();
   const { categories, purposes, products } = useCatalog();
+  const { user, isLoading: isAuthLoading, signOut } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const [browseOpen, setBrowseOpen] = useState(false);
   const [suggestions, setSuggestions] = useState<Product[]>([]);
+  const [isSigningOut, setIsSigningOut] = useState(false);
+  const [authActionError, setAuthActionError] = useState<string | null>(null);
   const browseRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLDivElement>(null);
+
+  const handleSignOut = async () => {
+    setAuthActionError(null);
+    setIsSigningOut(true);
+    try {
+      await signOut();
+    } catch (cause: unknown) {
+      setAuthActionError(getAuthErrorMessage(cause));
+    } finally {
+      setIsSigningOut(false);
+    }
+  };
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -143,13 +160,36 @@ export function Header({ searchQuery, onSearchChange }: HeaderProps) {
 
           {/* Actions */}
           <div className="ml-auto flex items-center gap-1 md:ml-0">
-            <Link
-              to="/account"
-              className="hidden items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-ink-700 transition-colors hover:bg-ink-100 sm:flex"
-            >
-              <User className="h-5 w-5" />
-              <span className="hidden lg:inline">Login / Signup</span>
-            </Link>
+            {!isAuthLoading && (user ? (
+              <>
+                <Link
+                  to="/account"
+                  className="hidden items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-ink-700 transition-colors hover:bg-ink-100 sm:flex"
+                >
+                  <User className="h-5 w-5" />
+                  <span className="hidden lg:inline">Account</span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => void handleSignOut()}
+                  disabled={isSigningOut}
+                  aria-label="Log out"
+                  title="Log out"
+                  className="hidden items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-ink-700 transition-colors hover:bg-ink-100 disabled:cursor-wait disabled:opacity-70 sm:flex"
+                >
+                  <LogOut className="h-5 w-5" />
+                  <span className="hidden lg:inline">{isSigningOut ? 'Logging out…' : 'Log out'}</span>
+                </button>
+              </>
+            ) : (
+              <Link
+                to="/login"
+                className="hidden items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-ink-700 transition-colors hover:bg-ink-100 sm:flex"
+              >
+                <User className="h-5 w-5" />
+                <span className="hidden lg:inline">Login / Sign Up</span>
+              </Link>
+            ))}
             <Link
               to="/wishlist"
               aria-label="Wishlist"
@@ -190,6 +230,11 @@ export function Header({ searchQuery, onSearchChange }: HeaderProps) {
           </form>
         </div>
       </div>
+      {authActionError && (
+        <p role="alert" className="mx-auto max-w-7xl px-4 pb-2 text-right text-xs text-rose-700">
+          {authActionError}
+        </p>
+      )}
 
       {/* Desktop nav */}
       <nav className="hidden border-t border-ink-100 lg:block">
@@ -256,6 +301,28 @@ export function Header({ searchQuery, onSearchChange }: HeaderProps) {
               Shop by Purpose
             </button>
           </nav>
+          {!isAuthLoading && (
+            <div className="mt-2 border-t border-ink-100 pt-2">
+              {user ? (
+                <>
+                  <button onClick={() => go('/account')} className="w-full rounded-lg px-3 py-3 text-left text-sm font-semibold text-ink-800 hover:bg-brand-50">
+                    My account
+                  </button>
+                  <button
+                    onClick={() => void handleSignOut()}
+                    disabled={isSigningOut}
+                    className="w-full rounded-lg px-3 py-3 text-left text-sm font-semibold text-ink-800 hover:bg-brand-50 disabled:cursor-wait disabled:opacity-70"
+                  >
+                    {isSigningOut ? 'Logging out…' : 'Log out'}
+                  </button>
+                </>
+              ) : (
+                <button onClick={() => go('/login')} className="w-full rounded-lg px-3 py-3 text-left text-sm font-semibold text-ink-800 hover:bg-brand-50">
+                  Login / Sign Up
+                </button>
+              )}
+            </div>
+          )}
           <p className="px-3 pb-2 pt-4 text-[11px] font-bold uppercase tracking-wider text-ink-400">Categories</p>
           <div className="grid grid-cols-2 gap-1">
             {categories.map((c) => (

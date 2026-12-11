@@ -6,13 +6,48 @@ import { useCart } from '@/store/ShopContext';
 import { useCatalog } from '@/store/CatalogContext';
 
 export function CartPage() {
-  const { lines, count, subtotal, savings, total, setQuantity, removeLine } = useCart();
+  const {
+    lines,
+    count,
+    subtotal,
+    savings,
+    total,
+    clearCart,
+    setQuantity,
+    removeLine,
+    isLoading,
+    isSaving,
+    error,
+    notice,
+    retry,
+  } = useCart();
   const { vendorsById } = useCatalog();
   const vendorLabelFor = (id: string) => vendorsById.get(id)?.name ?? 'Marketplace';
+
+  const cartStatus = (
+    <div aria-live="polite">
+      {notice && <p role="status" className="mb-4 rounded-xl bg-brand-50 p-3 text-sm text-brand-800">{notice}</p>}
+      {isLoading && <p role="status" className="mb-4 rounded-xl bg-ink-50 p-3 text-sm text-ink-600">Syncing your cart…</p>}
+      {!isLoading && isSaving && <p role="status" className="mb-4 rounded-xl bg-ink-50 p-3 text-sm text-ink-600">Saving cart changes…</p>}
+      {error && (
+        <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => void retry().catch(() => undefined)}
+            className="font-bold underline"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+    </div>
+  );
 
   if (lines.length === 0) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-16">
+        {cartStatus}
         <EmptyState
           icon={ShoppingCart}
           title="Your basket is empty"
@@ -34,7 +69,8 @@ export function CartPage() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10">
-      <div className="mb-8 flex items-center justify-between">
+      {cartStatus}
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-ink-900 sm:text-3xl">
             Your Basket
@@ -43,10 +79,20 @@ export function CartPage() {
             {count} item{count !== 1 ? 's' : ''} · reviewed and ready
           </p>
         </div>
-        <span className="flex items-center gap-1.5 rounded-full bg-brand-50 px-3.5 py-1.5 text-xs font-bold text-brand-700">
-          <BadgePercent className="h-3.5 w-3.5" />
-          You're saving {formatINR(savings)}
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={clearCart}
+            disabled={isLoading}
+            className="rounded-full border border-ink-200 px-3.5 py-1.5 text-xs font-semibold text-ink-600 transition-colors hover:border-rose-200 hover:text-rose-600 disabled:cursor-wait disabled:opacity-50"
+          >
+            Clear cart
+          </button>
+          <span className="flex items-center gap-1.5 rounded-full bg-brand-50 px-3.5 py-1.5 text-xs font-bold text-brand-700">
+            <BadgePercent className="h-3.5 w-3.5" />
+            You're saving {formatINR(savings)}
+          </span>
+        </div>
       </div>
 
       <div className="grid gap-8 lg:grid-cols-3">
@@ -72,14 +118,26 @@ export function CartPage() {
                   </div>
                   <button
                     onClick={() => removeLine(product.id)}
+                    disabled={isLoading}
                     aria-label="Remove item"
-                    className="rounded-lg p-2 text-ink-300 transition-colors hover:bg-rose-50 hover:text-rose-500"
+                    className="rounded-lg p-2 text-ink-300 transition-colors hover:bg-rose-50 hover:text-rose-500 disabled:cursor-wait disabled:opacity-50"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
                 </div>
                 <div className="mt-auto flex flex-wrap items-center justify-between gap-3 pt-3">
-                  <QuantityStepper quantity={quantity} onChange={(q) => setQuantity(product.id, q)} small />
+                  <QuantityStepper
+                    quantity={quantity}
+                    max={product.inStock && product.stockQuantity !== 0
+                      ? Math.min(product.stockQuantity ?? 99, 99)
+                      : quantity}
+                    disabled={isLoading}
+                    onChange={(q) => setQuantity(product.id, q)}
+                    small
+                  />
+                  {!product.inStock || product.stockQuantity === 0
+                    ? <p className="mt-1 text-xs font-semibold text-rose-600">Currently out of stock</p>
+                    : null}
                   <div className="text-right">
                     <p className="text-base font-bold text-ink-900">{formatINR(product.price * quantity)}</p>
                     {product.originalPrice > product.price && (
@@ -141,8 +199,8 @@ export function CartPage() {
               Proceed to Checkout
             </button>
             <p className="mt-3 text-center text-[11px] leading-relaxed text-ink-400">
-              Checkout will be enabled once customer accounts and payments go live. Your basket is
-              saved in this browser for now.
+              Checkout is not available yet. Sign in to sync your cart to your account; guest carts
+              remain available in this session.
             </p>
             <Link
               to="/shop"

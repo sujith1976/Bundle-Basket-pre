@@ -23,8 +23,8 @@ export function ProductDetailPage() {
   const navigate = useNavigate();
   const { products, productsById, categoriesById, vendorsById } = useCatalog();
   const product = productId ? productsById.get(productId) : undefined;
-  const { addToCart } = useCart();
-  const { toggle, isWishlisted } = useWishlist();
+  const { addToCart, isLoading: isCartLoading } = useCart();
+  const { toggle, isWishlisted, isLoading: isWishlistLoading } = useWishlist();
   const [quantity, setQuantity] = useState(1);
   const [added, setAdded] = useState(false);
 
@@ -153,21 +153,30 @@ export function ProductDetailPage() {
 
           {/* Actions */}
           <div className="mt-6 flex flex-wrap items-center gap-3">
-            <QuantityStepper quantity={quantity} onChange={(q) => setQuantity(Math.max(1, q))} />
+            <QuantityStepper
+              quantity={quantity}
+              max={product.inStock && product.stockQuantity !== 0
+                ? Math.min(product.stockQuantity ?? 99, 99)
+                : 1}
+              onChange={(q) => setQuantity(Math.max(1, q))}
+            />
             <button
               onClick={handleAdd}
-              disabled={!product.inStock}
+              disabled={!product.inStock || product.stockQuantity === 0 || isCartLoading}
               className={`flex flex-1 items-center justify-center gap-2 rounded-xl px-6 py-3.5 text-sm font-bold text-white shadow-sm transition-all active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-ink-200 disabled:text-ink-400 ${
                 added ? 'bg-emerald-700' : 'bg-brand-600 hover:bg-brand-700'
               }`}
             >
               <ShoppingCart className="h-4.5 w-4.5" />
-              {product.inStock ? (added ? 'Added to cart' : 'Add to Cart') : 'Out of stock'}
+              {product.inStock && product.stockQuantity !== 0
+                ? (added ? 'Added to cart' : 'Add to Cart')
+                : 'Out of stock'}
             </button>
             <button
               onClick={() => toggle(product.id)}
+              disabled={isWishlistLoading}
               aria-label="Toggle wishlist"
-              className={`flex h-12 w-12 items-center justify-center rounded-xl border transition-all active:scale-90 ${
+              className={`flex h-12 w-12 items-center justify-center rounded-xl border transition-all active:scale-90 disabled:cursor-wait disabled:opacity-70 ${
                 wishlisted
                   ? 'border-rose-200 bg-rose-50 text-rose-500'
                   : 'border-ink-200 bg-white text-ink-500 hover:border-rose-200 hover:text-rose-500'

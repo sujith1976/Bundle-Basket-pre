@@ -102,6 +102,20 @@ export type Database = {
         created_at: string;
         updated_at: string;
       }>;
+      cart_items: Table<{
+        id: string;
+        user_id: string;
+        product_id: string;
+        quantity: number;
+        created_at: string;
+        updated_at: string;
+      }>;
+      wishlist_items: Table<{
+        id: string;
+        user_id: string;
+        product_id: string;
+        created_at: string;
+      }>;
     };
     Views: { [_ in never]: never };
     Functions: { [_ in never]: never };

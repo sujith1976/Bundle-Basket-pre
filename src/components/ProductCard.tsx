@@ -18,8 +18,8 @@ export function discountPercent(product: Product): number {
 }
 
 export function ProductCard({ product }: ProductCardProps) {
-  const { addToCart } = useCart();
-  const { toggle, isWishlisted } = useWishlist();
+  const { addToCart, isLoading: isCartLoading } = useCart();
+  const { toggle, isWishlisted, isLoading: isWishlistLoading } = useWishlist();
   const { vendorsById } = useCatalog();
   const wishlisted = isWishlisted(product.id);
   const discount = discountPercent(product);
@@ -48,8 +48,9 @@ export function ProductCard({ product }: ProductCardProps) {
 
       <button
         onClick={() => toggle(product.id)}
+        disabled={isWishlistLoading}
         aria-label={wishlisted ? 'Remove from wishlist' : 'Add to wishlist'}
-        className={`absolute top-3 right-3 flex h-9 w-9 items-center justify-center rounded-full shadow transition-all duration-200 active:scale-90 ${
+        className={`absolute top-3 right-3 flex h-9 w-9 items-center justify-center rounded-full shadow transition-all duration-200 active:scale-90 disabled:cursor-wait disabled:opacity-70 ${
           wishlisted
             ? 'bg-rose-500 text-white'
             : 'bg-white/95 text-ink-500 hover:text-rose-500 hover:bg-white'
@@ -81,7 +82,7 @@ export function ProductCard({ product }: ProductCardProps) {
           </div>
           <button
             onClick={() => addToCart(product.id)}
-            disabled={!product.inStock}
+            disabled={!product.inStock || product.stockQuantity === 0 || isCartLoading}
             className="flex items-center gap-1.5 rounded-xl bg-brand-600 px-3 py-2 text-xs font-bold text-white shadow-sm transition-all duration-200 hover:bg-brand-700 active:scale-95 disabled:cursor-not-allowed disabled:bg-ink-200 disabled:text-ink-400"
           >
             <ShoppingCart className="h-3.5 w-3.5" />

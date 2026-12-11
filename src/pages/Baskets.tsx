@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Check, Minus, Plus, Search, ShoppingBasket, ShoppingCart } from 'lucide-react';
+import { ArrowLeft, Check, Minus, Plus, ShoppingBasket, ShoppingCart } from 'lucide-react';
 import type { Product } from '@/types';
 import { BasketCard, EmptyState, SectionHeader, formatINR } from '@/components/shared';
 import { ProductCard } from '@/components/ProductCard';
@@ -38,7 +38,7 @@ export function SmartBasketsPage() {
 export function BasketDetailPage() {
   const { basketId } = useParams();
   const navigate = useNavigate();
-  const { addBasketToCart } = useCart();
+  const { addBasketToCart, isLoading: isCartLoading } = useCart();
   const { smartBaskets, smartBasketsById, productsById, purposesById, vendorsById } = useCatalog();
   const [basketAddFeedback, setBasketAddFeedback] = useState<{
     basketId: string;
@@ -131,11 +131,13 @@ export function BasketDetailPage() {
             </div>
             <button
               onClick={handleAddAll}
-              disabled={currentBasketAddFeedback !== null}
+              disabled={currentBasketAddFeedback !== null || isCartLoading}
               className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 py-3.5 text-sm font-bold text-white shadow-sm transition-all hover:bg-brand-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70"
             >
               <ShoppingCart className="h-4.5 w-4.5" />
-              {currentBasketAddFeedback
+              {isCartLoading && !currentBasketAddFeedback
+                ? 'Syncing cart…'
+                : currentBasketAddFeedback
                 ? currentBasketAddFeedback.addedQuantity > 0
                   ? 'Available items added'
                   : 'No available items to add'
@@ -148,7 +150,7 @@ export function BasketDetailPage() {
                     ? `Added ${currentBasketAddFeedback.addedQuantity} available item${currentBasketAddFeedback.addedQuantity === 1 ? '' : 's'} to your cart.`
                     : 'No items were added to your cart.'}
                 </p>
-                <p className="mt-1">These out-of-stock items were not added:</p>
+                <p className="mt-1">These unavailable items or quantities were not added:</p>
                 <ul className="mt-1 list-inside list-disc">
                   {currentBasketAddFeedback.unavailableItemNames.map((name, index) => (
                     <li key={`${name}-${index}`}>{name}</li>
@@ -218,18 +220,23 @@ export function QuantityStepper({
   quantity,
   onChange,
   small,
+  max,
+  disabled = false,
 }: {
   quantity: number;
   onChange: (q: number) => void;
   small?: boolean;
+  max?: number;
+  disabled?: boolean;
 }) {
   const btn = small ? 'h-7 w-7' : 'h-9 w-9';
   return (
     <div className={`flex items-center gap-1 rounded-xl border border-ink-200 bg-white ${small ? 'p-0.5' : 'p-1'}`}>
       <button
         onClick={() => onChange(quantity - 1)}
+        disabled={disabled}
         aria-label="Decrease quantity"
-        className={`flex ${btn} items-center justify-center rounded-lg text-ink-600 transition-colors hover:bg-ink-100`}
+        className={`flex ${btn} items-center justify-center rounded-lg text-ink-600 transition-colors hover:bg-ink-100 disabled:cursor-not-allowed disabled:opacity-50`}
       >
         <Minus className="h-3.5 w-3.5" />
       </button>
@@ -238,8 +245,9 @@ export function QuantityStepper({
       </span>
       <button
         onClick={() => onChange(quantity + 1)}
+        disabled={disabled || (max !== undefined && quantity >= max)}
         aria-label="Increase quantity"
-        className={`flex ${btn} items-center justify-center rounded-lg text-ink-600 transition-colors hover:bg-brand-50 hover:text-brand-700`}
+        className={`flex ${btn} items-center justify-center rounded-lg text-ink-600 transition-colors hover:bg-brand-50 hover:text-brand-700 disabled:cursor-not-allowed disabled:opacity-50`}
       >
         <Plus className="h-3.5 w-3.5" />
       </button>
