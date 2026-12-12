@@ -9,6 +9,7 @@ import { useWishlist } from '@/store/ShopContext';
 import { ProductCard } from '@/components/ProductCard';
 import { useCatalog } from '@/store/CatalogContext';
 import { getAuthErrorMessage, useAuth } from '@/store/AuthContext';
+import { CustomerAddresses } from '@/components/CustomerAddresses';
 
 interface AuthFormProps {
   mode: 'login' | 'signup';
@@ -287,6 +288,7 @@ function CustomerAccountPage({ user }: { user: SupabaseUser }) {
           </div>
         </form>
       </div>
+      <CustomerAddresses key={user.id} userId={user.id} />
     </div>
   );
 }

@@ -62,3 +62,25 @@ export interface Purpose {
 }
 
 export type CartLine = BasketItem & { product: Product };
+
+export interface CustomerAddress {
+  id: string;
+  label: string;
+  recipientName: string;
+  phone: string;
+  addressLine1: string;
+  addressLine2: string | null;
+  landmark: string | null;
+  city: string;
+  state: string;
+  postalCode: string;
+  country: string;
+  isDefault: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type CustomerAddressInput = Omit<
+  CustomerAddress,
+  'id' | 'createdAt' | 'updatedAt'
+>;
