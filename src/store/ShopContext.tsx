@@ -23,6 +23,7 @@ interface BasketAddResult {
 }
 
 interface CartContextValue {
+  cartItems: Array<{ productId: string; quantity: number }>;
   lines: CartLine[];
   count: number;
   subtotal: number;
@@ -33,6 +34,7 @@ interface CartContextValue {
   error: string | null;
   notice: string | null;
   retry: () => Promise<void>;
+  synchronizeCartFromDatabase: () => Promise<Array<{ productId: string; quantity: number }>>;
   addToCart: (productId: string, quantity?: number) => void;
   removeLine: (productId: string) => void;
   setQuantity: (productId: string, quantity: number) => void;
@@ -464,19 +466,22 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const setQuantity = useCallback((productId: string, quantity: number) => {
     const product = productsById.get(productId);
     const currentQuantity = itemsRef.current.find((item) => item.productId === productId)?.quantity ?? 0;
-    const nextQuantity = Math.floor(quantity);
-    if (!Number.isFinite(nextQuantity)) {
+    let nextQuantity = Math.floor(quantity);
+    if (!Number.isFinite(nextQuantity)) return;
+    if (nextQuantity <= 0) {
+      mutateItems((previous) => previous.filter((item) => item.productId !== productId));
       return;
     }
-    if (nextQuantity > currentQuantity && (!product?.inStock || nextQuantity > maxQuantity(product))) {
-      return;
-    }
+    if (!product?.inStock || product.stockQuantity === 0) return;
 
-    mutateItems((previous) => nextQuantity <= 0
-      ? previous.filter((item) => item.productId !== productId)
-      : previous.map((item) => item.productId === productId
-        ? { ...item, quantity: nextQuantity }
-        : item));
+    const maximum = maxQuantity(product);
+    if (nextQuantity > currentQuantity && nextQuantity > maximum) return;
+    if (nextQuantity < currentQuantity && nextQuantity > maximum) nextQuantity = maximum;
+    if (nextQuantity <= 0) return;
+
+    mutateItems((previous) => previous.map((item) => item.productId === productId
+      ? { ...item, quantity: nextQuantity }
+      : item));
   }, [mutateItems, productsById]);
 
   const clearCart = useCallback(() => {
@@ -504,18 +509,56 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setRetryVersion((version) => version + 1);
   }, [accountReady, currentUserId, loadState?.status, retryWrites]);
 
+  const synchronizeCartFromDatabase = useCallback(async () => {
+    if (!currentUserId) throw new Error('Sign in before synchronizing your cart.');
+    if (isAuthLoading || !accountReady || loadState?.status !== 'ready') {
+      throw new Error('Your saved cart is not ready yet. Retry cart synchronization and try again.');
+    }
+
+    const userId = currentUserId;
+    let savedItems: Awaited<ReturnType<typeof loadSavedCart>> = [];
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      await retryWrites();
+      if (activeUserId.current !== userId) {
+        throw new Error('Your account changed. Refresh checkout before continuing.');
+      }
+
+      savedItems = await loadSavedCart(userId);
+      if (activeUserId.current !== userId) {
+        throw new Error('Your account changed. Refresh checkout before continuing.');
+      }
+      if ((pendingWrites.current.get(userId)?.size ?? 0) === 0) break;
+    }
+
+    if ((pendingWrites.current.get(userId)?.size ?? 0) > 0) {
+      throw new Error('Your cart is still changing. Wait for synchronization and try again.');
+    }
+
+    const next = savedItems.map(({ productId, quantity }) => ({ productId, quantity }));
+    itemsRef.current = next;
+    updateAccountCart(userId, next);
+    setError(null);
+    return next;
+  }, [
+    accountReady,
+    currentUserId,
+    isAuthLoading,
+    loadState?.status,
+    retryWrites,
+    updateAccountCart,
+  ]);
+
   const { lines, count, subtotal, savings, total } = useMemo(() => {
     const cartLines: CartLine[] = [];
     let subtotal = 0;
     let original = 0;
-    let count = 0;
+    const count = items.reduce((sum, item) => sum + item.quantity, 0);
     for (const item of items) {
       const product = productsById.get(item.productId);
       if (!product) continue;
       cartLines.push({ productId: item.productId, quantity: item.quantity, product });
       subtotal += product.price * item.quantity;
       original += product.originalPrice * item.quantity;
-      count += item.quantity;
     }
     return { lines: cartLines, count, subtotal, savings: original - subtotal, total: subtotal };
   }, [items, productsById]);
@@ -527,6 +570,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo(
     () => ({
+      cartItems: items,
       lines,
       count,
       subtotal,
@@ -537,6 +581,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       error,
       notice,
       retry,
+      synchronizeCartFromDatabase,
       addToCart,
       removeLine,
       setQuantity,
@@ -545,7 +590,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
       addBasketToCart,
     }),
     [
-      lines, count, subtotal, savings, total, isLoading, isSaving, error, notice, retry, addToCart,
+      items, lines, count, subtotal, savings, total, isLoading, isSaving, error, notice, retry,
+      synchronizeCartFromDatabase, addToCart,
       removeLine, setQuantity, clearCart, isInCart, addBasketToCart,
     ],
   );
@@ -731,7 +777,6 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
   }, [currentUserId, isAuthLoading, productsById, retryVersion, retryWrites, updateAccountWishlist, updateGuestIds]);
 
   const toggle = useCallback((productId: string) => {
-    if (!productsById.has(productId)) return;
     if (currentUserId && (!accountReady || loadState?.status !== 'ready')) {
       setError(loadState?.userId === currentUserId && loadState.status === 'error'
         ? 'Your saved wishlist could not be synchronized. Retry before changing it.'
@@ -743,6 +788,7 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
       ? accountWishlistRef.current?.ids ?? []
       : guestIdsRef.current;
     const removing = previousIds.includes(productId);
+    if (!productsById.has(productId) && !removing) return;
     const next = removing
       ? previousIds.filter((id) => id !== productId)
       : [...previousIds, productId];

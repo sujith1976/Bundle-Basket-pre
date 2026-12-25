@@ -7,6 +7,7 @@ import {
   Menu,
   Package,
   Search,
+  ShieldCheck,
   ShoppingCart,
   Store,
   User,
@@ -169,6 +170,32 @@ export function Header({ searchQuery, onSearchChange }: HeaderProps) {
                   <User className="h-5 w-5" />
                   <span className="hidden lg:inline">Account</span>
                 </Link>
+                <Link
+                  to="/orders"
+                  aria-label="My orders"
+                  className="hidden items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-ink-700 transition-colors hover:bg-ink-100 sm:flex"
+                >
+                  <Package className="h-5 w-5" />
+                  <span className="hidden lg:inline">My Orders</span>
+                </Link>
+                <Link
+                  to="/vendor/dashboard"
+                  aria-label="Vendor dashboard"
+                  className="hidden items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-ink-700 transition-colors hover:bg-ink-100 sm:flex"
+                >
+                  <Store className="h-5 w-5" />
+                  <span className="hidden lg:inline">Vendor</span>
+                </Link>
+                {(user.app_metadata.vendor_admin === true || user.app_metadata.vendor_admin === 'true') && (
+                  <Link
+                    to="/admin"
+                    aria-label="Platform administration"
+                    className="hidden items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-ink-700 transition-colors hover:bg-ink-100 sm:flex"
+                  >
+                    <ShieldCheck className="h-5 w-5" />
+                    <span className="hidden lg:inline">Admin</span>
+                  </Link>
+                )}
                 <button
                   type="button"
                   onClick={() => void handleSignOut()}
@@ -308,6 +335,17 @@ export function Header({ searchQuery, onSearchChange }: HeaderProps) {
                   <button onClick={() => go('/account')} className="w-full rounded-lg px-3 py-3 text-left text-sm font-semibold text-ink-800 hover:bg-brand-50">
                     My account
                   </button>
+                  <button onClick={() => go('/orders')} className="w-full rounded-lg px-3 py-3 text-left text-sm font-semibold text-ink-800 hover:bg-brand-50">
+                    My Orders
+                  </button>
+                  <button onClick={() => go('/vendor/dashboard')} className="w-full rounded-lg px-3 py-3 text-left text-sm font-semibold text-ink-800 hover:bg-brand-50">
+                    Vendor dashboard
+                  </button>
+                  {(user.app_metadata.vendor_admin === true || user.app_metadata.vendor_admin === 'true') && (
+                    <button onClick={() => go('/admin')} className="w-full rounded-lg px-3 py-3 text-left text-sm font-semibold text-ink-800 hover:bg-brand-50">
+                      Platform administration
+                    </button>
+                  )}
                   <button
                     onClick={() => void handleSignOut()}
                     disabled={isSigningOut}

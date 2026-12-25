@@ -25,6 +25,7 @@ type ProductRow = Pick<
   | 'rating'
   | 'review_count'
   | 'image_url'
+  | 'image_storage_path'
   | 'tags'
   | 'trending'
   | 'best_seller'
@@ -45,12 +46,67 @@ type SmartBasketItemRow = Pick<
   'basket_id' | 'product_id' | 'quantity' | 'position'
 >;
 
+const PRODUCT_IMAGE_BUCKET = 'bundlebasket-product-images';
+const PRODUCT_IMAGE_SIGNED_URL_TTL_SECONDS = 3600;
+const PRODUCT_IMAGE_REFRESH_BUFFER_MS = 5 * 60 * 1000;
+const PRODUCT_IMAGE_SIGNING_BATCH_SIZE = 100;
+const CATALOG_CACHE_TTL_MS =
+  (PRODUCT_IMAGE_SIGNED_URL_TTL_SECONDS * 1000) - PRODUCT_IMAGE_REFRESH_BUFFER_MS;
+const PRIVATE_PRODUCT_IMAGE_PATH_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/i;
+const PRIVATE_PRODUCT_IMAGE_URL_PATTERN =
+  /\/storage\/v1\/(?:object|render\/image)\/(?:sign\/|public\/|authenticated\/)?bundlebasket-product-images\//i;
+const PRIVATE_PRODUCT_BUCKET_PATH_PATTERN = /(?:^|\/)bundlebasket-product-images\//i;
+
 export interface CatalogData {
   categories: Category[];
   purposes: Purpose[];
   vendors: Vendor[];
   products: Product[];
   smartBaskets: SmartBasket[];
+}
+
+function getLegacyProductImageUrl(imageUrl: string): string {
+  if (
+    PRIVATE_PRODUCT_IMAGE_PATH_PATTERN.test(imageUrl)
+    || PRIVATE_PRODUCT_IMAGE_URL_PATTERN.test(imageUrl)
+    || PRIVATE_PRODUCT_BUCKET_PATH_PATTERN.test(imageUrl)
+  ) {
+    return '';
+  }
+  return imageUrl;
+}
+
+async function getSignedProductImageUrls(
+  productRows: readonly ProductRow[],
+): Promise<Map<string, string>> {
+  const paths = [...new Set(
+    productRows
+      .map((row) => row.image_storage_path)
+      .filter((path): path is string => Boolean(path)),
+  )];
+  const signedUrlsByPath = new Map<string, string>();
+
+  for (let offset = 0; offset < paths.length; offset += PRODUCT_IMAGE_SIGNING_BATCH_SIZE) {
+    const batch = paths.slice(offset, offset + PRODUCT_IMAGE_SIGNING_BATCH_SIZE);
+
+    try {
+      const { data, error } = await supabase.storage
+        .from(PRODUCT_IMAGE_BUCKET)
+        .createSignedUrls(batch, PRODUCT_IMAGE_SIGNED_URL_TTL_SECONDS);
+
+      if (error || !data) continue;
+
+      for (const result of data) {
+        if (result.error || !result.path || !result.signedUrl) continue;
+        signedUrlsByPath.set(result.path, result.signedUrl);
+      }
+    } catch {
+      // Image signing is best-effort; legacy URLs remain available as a fallback.
+    }
+  }
+
+  return signedUrlsByPath;
 }
 
 export function partitionSmartBasketItemsByAvailability(
@@ -117,7 +173,7 @@ export async function getPublishedProducts(): Promise<ProductRow[]> {
   const { data, error } = await supabase
     .from('products')
     .select(
-      'id, vendor_id, name, description, price, original_price, rating, review_count, image_url, tags, trending, best_seller, weekly_essential, festival, in_stock, stock_quantity, status',
+      'id, vendor_id, name, description, price, original_price, rating, review_count, image_url, image_storage_path, tags, trending, best_seller, weekly_essential, festival, in_stock, stock_quantity, status',
     )
     .eq('status', 'published')
     .order('name');
@@ -187,6 +243,7 @@ async function queryCatalog(): Promise<CatalogData> {
     getPublishedSmartBaskets(),
     getSmartBasketItems(),
   ]);
+  const signedProductImageUrls = await getSignedProductImageUrls(productRows);
 
   const categories: Category[] = categoryRows.map((row) => ({
     id: row.id,
@@ -244,7 +301,9 @@ async function queryCatalog(): Promise<CatalogData> {
         originalPrice: Number(row.original_price),
         rating: Number(row.rating),
         reviewCount: row.review_count,
-        image: row.image_url,
+        image: row.image_storage_path
+          ? signedProductImageUrls.get(row.image_storage_path) ?? getLegacyProductImageUrl(row.image_url)
+          : getLegacyProductImageUrl(row.image_url),
         categoryId: productCategoryIds[0] ?? '',
         purposeId: productPurposeIds[0] ?? '',
         categoryIds: productCategoryIds,
@@ -293,19 +352,41 @@ async function queryCatalog(): Promise<CatalogData> {
 }
 
 let catalogRequest: Promise<CatalogData> | null = null;
+let catalogRequestExpiresAt: number | null = null;
 
 export function loadCatalogData(): Promise<CatalogData> {
-  if (!catalogRequest) {
-    catalogRequest = queryCatalog().catch((error: unknown) => {
-      catalogRequest = null;
-      throw error;
-    });
+  if (
+    catalogRequest
+    && (catalogRequestExpiresAt === null || Date.now() < catalogRequestExpiresAt)
+  ) {
+    return catalogRequest;
   }
+
+  const requestStartedAt = Date.now();
+  const request = queryCatalog();
+  catalogRequest = request;
+  catalogRequestExpiresAt = null;
+
+  void request.then(
+    () => {
+      if (catalogRequest === request) {
+        catalogRequestExpiresAt = requestStartedAt + CATALOG_CACHE_TTL_MS;
+      }
+    },
+    () => {
+      if (catalogRequest === request) {
+        catalogRequest = null;
+        catalogRequestExpiresAt = null;
+      }
+    },
+  );
+
   return catalogRequest;
 }
 
 export function refreshCatalogData(): Promise<CatalogData> {
   catalogRequest = null;
+  catalogRequestExpiresAt = null;
   return loadCatalogData();
 }
 

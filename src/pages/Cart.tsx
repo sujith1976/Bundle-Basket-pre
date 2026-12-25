@@ -1,12 +1,16 @@
-import { Link } from 'react-router-dom';
-import { ArrowRight, BadgePercent, Lock, ShoppingBag, ShoppingBasket, ShoppingCart, Trash2 } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowRight, BadgePercent, ShoppingBag, ShoppingBasket, ShoppingCart, Trash2 } from 'lucide-react';
 import { EmptyState, formatINR } from '@/components/shared';
 import { QuantityStepper } from '@/pages/Baskets';
 import { useCart } from '@/store/ShopContext';
 import { useCatalog } from '@/store/CatalogContext';
+import { useAuth } from '@/store/AuthContext';
 
 export function CartPage() {
+  const navigate = useNavigate();
+  const { user } = useAuth();
   const {
+    cartItems,
     lines,
     count,
     subtotal,
@@ -21,8 +25,9 @@ export function CartPage() {
     notice,
     retry,
   } = useCart();
-  const { vendorsById } = useCatalog();
+  const { productsById, vendorsById } = useCatalog();
   const vendorLabelFor = (id: string) => vendorsById.get(id)?.name ?? 'Marketplace';
+  const unavailableItems = cartItems.filter(({ productId }) => !productsById.has(productId));
 
   const cartStatus = (
     <div aria-live="polite">
@@ -44,7 +49,7 @@ export function CartPage() {
     </div>
   );
 
-  if (lines.length === 0) {
+  if (cartItems.length === 0) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-16">
         {cartStatus}
@@ -98,6 +103,11 @@ export function CartPage() {
       <div className="grid gap-8 lg:grid-cols-3">
         {/* Lines */}
         <div className="space-y-4 lg:col-span-2">
+          {unavailableItems.length > 0 && (
+            <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+              Some saved products are no longer available in the catalogue. Remove them before placing an order; the subtotal below excludes these items.
+            </p>
+          )}
           {lines.map(({ product, quantity }) => (
             <div
               key={product.id}
@@ -131,7 +141,7 @@ export function CartPage() {
                     max={product.inStock && product.stockQuantity !== 0
                       ? Math.min(product.stockQuantity ?? 99, 99)
                       : quantity}
-                    disabled={isLoading}
+                    disabled={isLoading || !product.inStock || product.stockQuantity === 0}
                     onChange={(q) => setQuantity(product.id, q)}
                     small
                   />
@@ -148,6 +158,28 @@ export function CartPage() {
                   </div>
                 </div>
               </div>
+            </div>
+          ))}
+          {unavailableItems.map((item) => (
+            <div
+              key={item.productId}
+              className="flex items-center justify-between gap-4 rounded-2xl border border-amber-200 bg-amber-50/50 p-4"
+            >
+              <div>
+                <p className="text-sm font-bold text-ink-900">Unavailable product</p>
+                <p className="mt-1 text-xs text-ink-600">
+                  Quantity {item.quantity} · This product is no longer available in the catalogue.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => removeLine(item.productId)}
+                disabled={isLoading}
+                aria-label="Remove unavailable product"
+                className="rounded-lg p-2 text-ink-400 transition-colors hover:bg-white hover:text-rose-600 disabled:cursor-wait disabled:opacity-50"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
             </div>
           ))}
         </div>
@@ -192,15 +224,19 @@ export function CartPage() {
               </div>
             </dl>
             <button
-              className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 py-3.5 text-sm font-bold text-white shadow-sm transition-all hover:bg-brand-700 active:scale-[0.98]"
-              title="Checkout opens once accounts and payments are live"
+              type="button"
+              onClick={() => navigate(user ? '/checkout' : '/login', {
+                state: user ? undefined : { from: { pathname: '/checkout' } },
+              })}
+              disabled={isLoading || isSaving || Boolean(error) || count === 0}
+              className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 py-3.5 text-sm font-bold text-white shadow-sm transition-all hover:bg-brand-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+              title={error ?? undefined}
             >
-              <Lock className="h-4 w-4" />
-              Proceed to Checkout
+              {isSaving ? 'Syncing cart…' : 'Proceed to Checkout'}
+              <ArrowRight className="h-4 w-4" />
             </button>
             <p className="mt-3 text-center text-[11px] leading-relaxed text-ink-400">
-              Checkout is not available yet. Sign in to sync your cart to your account; guest carts
-              remain available in this session.
+              Checkout requires an account. Payment is not yet integrated; no payment will be collected.
             </p>
             <Link
               to="/shop"
